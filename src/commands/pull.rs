@@ -13,15 +13,23 @@ const CACHE_MAX_AGE_DAYS: i64 = 7;
 pub fn run(qid: Option<String>, refresh: bool, force: bool) -> Result<(), String> {
     let config_dir = std::env::current_dir().map_err(|e| e.to_string())?;
     let cfg = config::load(&config_dir)?;
-    let creds = credentials::resolve().ok();
-    let client = LeetcodeClient::new(creds)?;
-
     let rak_toml_path = config::find_rak_toml(&config_dir)?;
     let rak_toml_dir = rak_toml_path
         .parent()
         .ok_or("rak.toml has no parent directory")?
         .to_path_buf();
 
+    if let Some(Scaffolded::Exists { folder, .. }) = qid
+        .as_deref()
+        .and_then(|target| local_problem(&cfg, &rak_toml_dir, target, refresh, force))
+    {
+        eprintln!(
+            "Folder '{folder}' already exists — skipping scaffold (use --force to overwrite)"
+        );
+        return Ok(());
+    }
+
+    let client = LeetcodeClient::new(credentials::resolve().ok())?;
     let slug: String = match qid.as_deref() {
         Some("today") => {
             eprint!("Fetching today's daily challenge... ");
@@ -90,6 +98,30 @@ pub enum Scaffolded {
         /// Whether the problem was added to history.yaml.
         initialized: bool,
     },
+}
+
+/// A numeric pull without --force or --refresh is a no-op if the folder exists.
+pub(crate) fn local_problem(
+    cfg: &config::RakConfig,
+    rak_toml_dir: &Path,
+    target: &str,
+    refresh: bool,
+    force: bool,
+) -> Option<Scaffolded> {
+    if refresh || force {
+        return None;
+    }
+    let id: u32 = target.parse().ok()?;
+    let path =
+        config::resolve_problem_folder(rak_toml_dir, cfg, &config::ProblemId::Leetcode(id)).ok()?;
+    if !path.is_dir() {
+        return None;
+    }
+    let folder = path.file_name()?.to_str()?.to_owned();
+    if folder.ends_with('.') {
+        return None;
+    }
+    Some(Scaffolded::Exists { folder })
 }
 
 /// Fetch `slug` and write its folder, without printing anything.
@@ -188,4 +220,35 @@ pub(crate) fn resolve_by_id(
         .into_iter()
         .find(|p| p.frontend_id.parse::<u32>().unwrap_or(0) == id)
         .ok_or_else(|| format!("problem #{id} not found in problem list"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn numeric_pull_skips_existing_folder_without_overwriting_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::write(root.join("rak.toml"), "leetcode_dir = './python'\n").unwrap();
+        let folder = "0003.longest-substring-without-repeating-characters";
+        let problem = root.join("python").join(folder);
+        fs::create_dir_all(&problem).unwrap();
+        let solution = problem.join("solution.py");
+        fs::write(&solution, "# work in progress\n").unwrap();
+        let cfg = config::load(root).unwrap();
+
+        assert!(matches!(
+            local_problem(&cfg, root, "3", false, false),
+            Some(Scaffolded::Exists { folder: found }) if found == folder
+        ));
+        assert_eq!(
+            fs::read_to_string(solution).unwrap(),
+            "# work in progress\n"
+        );
+        assert!(local_problem(&cfg, root, "3", true, false).is_none());
+        assert!(local_problem(&cfg, root, "3", false, true).is_none());
+        assert!(local_problem(&cfg, root, "4", false, false).is_none());
+    }
 }
