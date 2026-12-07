@@ -165,74 +165,74 @@ impl LeetcodeClient {
     // Problem list
     // -----------------------------------------------------------------------
 
-    /// Fetch all problems via the REST endpoint — no CSRF or auth required.
+    /// Fetch all problems via LeetCode's GraphQL `questionList` query.
     pub fn fetch_all_problems(&self) -> Result<Vec<QuestionSummary>, String> {
+        self.fetch_all_problems_with(|body| self.post_graphql(body))
+    }
+
+    fn fetch_all_problems_with<F>(&self, mut post: F) -> Result<Vec<QuestionSummary>, String>
+    where
+        F: FnMut(Value) -> Result<Value, String>,
+    {
+        const QUERY: &str = r#"
+            query problemsetQuestionList($categorySlug: String, $limit: Int, $skip: Int, $filters: QuestionListFilterInput) {
+              problemsetQuestionList: questionList(categorySlug: $categorySlug, limit: $limit, skip: $skip, filters: $filters) {
+                total: totalNum
+                questions: data {
+                  questionFrontendId
+                  titleSlug
+                  title
+                  difficulty
+                  topicTags { slug name }
+                  status
+                }
+              }
+            }
+        "#;
+        const PAGE_SIZE: usize = 100;
+
         #[derive(serde::Deserialize)]
-        struct ApiResponse {
-            stat_status_pairs: Vec<StatStatusPair>,
-        }
-        #[derive(serde::Deserialize)]
-        struct StatStatusPair {
-            stat: Stat,
-            status: Option<String>,
-            difficulty: Difficulty,
-        }
-        #[derive(serde::Deserialize)]
-        #[allow(non_snake_case)]
-        struct Stat {
-            frontend_question_id: u32,
-            question__title: String,
-            question__title_slug: String,
-        }
-        #[derive(serde::Deserialize)]
-        struct Difficulty {
-            level: u8,
+        struct ProblemsetQuestionList {
+            total: usize,
+            questions: Vec<QuestionSummary>,
         }
 
-        let resp = self
-            .client
-            .get(format!("{BASE_URL}/api/problems/all/"))
-            .header("Referer", BASE_URL)
-            .send()
-            .map_err(|e| format!("LeetCode problem list request failed: {e}"))?;
+        let mut all = Vec::new();
+        let mut skip = 0usize;
 
-        let status = resp.status();
-        if status == reqwest::StatusCode::FORBIDDEN {
-            return Err(format!(
-                "LeetCode's problem list endpoint (/api/problems/all/) returned HTTP {status}. \
-                 This request does not send browser cookies. Try `rak pull <problem-slug>` \
-                 to fetch a problem without refreshing the list."
-            ));
+        loop {
+            let body = json!({
+                "query": QUERY,
+                "variables": {
+                    "categorySlug": "",
+                    "skip": skip,
+                    "limit": PAGE_SIZE,
+                    "filters": {}
+                }
+            });
+
+            let resp = post(body)?;
+            let list = resp
+                .pointer("/data/problemsetQuestionList")
+                .ok_or_else(|| "problem list response missing data.problemsetQuestionList".to_string())?;
+
+            let page: ProblemsetQuestionList = serde_json::from_value(list.clone())
+                .map_err(|e| format!("failed to parse problem list: {e}"))?;
+
+            if page.questions.is_empty() {
+                break;
+            }
+
+            let count = page.questions.len();
+            all.extend(page.questions);
+            skip += count;
+
+            if all.len() >= page.total {
+                break;
+            }
         }
-        if !status.is_success() {
-            return Err(format!(
-                "LeetCode's problem list endpoint returned HTTP {status}"
-            ));
-        }
 
-        let data: ApiResponse = resp
-            .json()
-            .map_err(|e| format!("JSON decode failed: {e}"))?;
-
-        let summaries = data
-            .stat_status_pairs
-            .into_iter()
-            .map(|p| QuestionSummary {
-                frontend_id: p.stat.frontend_question_id.to_string(),
-                title_slug: p.stat.question__title_slug,
-                title: p.stat.question__title,
-                difficulty: match p.difficulty.level {
-                    1 => "Easy".to_string(),
-                    2 => "Medium".to_string(),
-                    3 => "Hard".to_string(),
-                    _ => "Unknown".to_string(),
-                },
-                topic_tags: vec![],
-                status: p.status,
-            })
-            .collect();
-
-        Ok(summaries)
+        Ok(all)
     }
 
     // -----------------------------------------------------------------------
@@ -368,5 +368,108 @@ impl LeetcodeClient {
         Err(format!(
             "submission {submission_id} timed out after {max_attempts} polling attempts"
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fetch_all_problems_paginates_until_total() {
+        let client = LeetcodeClient::new(None).unwrap();
+        let mut skips = Vec::new();
+
+        let problems = client
+            .fetch_all_problems_with(|body| {
+                let skip = body["variables"]["skip"].as_u64().unwrap();
+                skips.push(skip);
+                match skip {
+                    0 => Ok(json!({
+                        "data": {
+                            "problemsetQuestionList": {
+                                "total": 3,
+                                "questions": [
+                                    {
+                                        "questionFrontendId": "1",
+                                        "titleSlug": "two-sum",
+                                        "title": "Two Sum",
+                                        "difficulty": "Easy",
+                                        "topicTags": [{"slug": "array", "name": "Array"}],
+                                        "status": "ac"
+                                    },
+                                    {
+                                        "questionFrontendId": "2",
+                                        "titleSlug": "add-two-numbers",
+                                        "title": "Add Two Numbers",
+                                        "difficulty": "Medium",
+                                        "topicTags": [],
+                                        "status": null
+                                    }
+                                ]
+                            }
+                        }
+                    })),
+                    2 => Ok(json!({
+                        "data": {
+                            "problemsetQuestionList": {
+                                "total": 3,
+                                "questions": [
+                                    {
+                                        "questionFrontendId": "49",
+                                        "titleSlug": "group-anagrams",
+                                        "title": "Group Anagrams",
+                                        "difficulty": "Medium",
+                                        "topicTags": [{"slug": "string", "name": "String"}],
+                                        "status": "notac"
+                                    }
+                                ]
+                            }
+                        }
+                    })),
+                    other => panic!("unexpected skip {other}"),
+                }
+            })
+            .unwrap();
+
+        assert_eq!(skips, vec![0, 2]);
+        assert_eq!(problems.len(), 3);
+        assert_eq!(problems[0].frontend_id, "1");
+        assert_eq!(problems[0].status.as_deref(), Some("ac"));
+        assert_eq!(problems[0].topic_tags.len(), 1);
+        assert_eq!(problems[2].frontend_id, "49");
+        assert_eq!(problems[2].title_slug, "group-anagrams");
+    }
+
+    #[test]
+    fn fetch_all_problems_stops_on_empty_page() {
+        let client = LeetcodeClient::new(None).unwrap();
+        let mut calls = 0;
+
+        let problems = client
+            .fetch_all_problems_with(|_body| {
+                calls += 1;
+                Ok(json!({
+                    "data": {
+                        "problemsetQuestionList": {
+                            "total": 100,
+                            "questions": []
+                        }
+                    }
+                }))
+            })
+            .unwrap();
+
+        assert_eq!(calls, 1);
+        assert!(problems.is_empty());
+    }
+
+    #[test]
+    fn fetch_all_problems_errors_on_missing_data() {
+        let client = LeetcodeClient::new(None).unwrap();
+        let err = client
+            .fetch_all_problems_with(|_body| Ok(json!({ "errors": [{"message": "bad"}] })))
+            .unwrap_err();
+        assert!(err.contains("missing data.problemsetQuestionList"));
     }
 }
