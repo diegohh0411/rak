@@ -186,10 +186,11 @@ fn tui_route(cmd: &Command) -> Option<tui::Route> {
         Command::Pull {
             qid: Some(target),
             force,
-            ..
+            refresh,
         } => Some(tui::Route::PullSlug {
             target: target.clone(),
             force: *force,
+            refresh: *refresh,
         }),
         Command::Record { id, force, resume } => Some(tui::Route::Record {
             id: id.clone(),

@@ -149,6 +149,9 @@ pub fn pull(tx: Sender<Msg>, target: String, force: bool, refresh: bool, label: 
                 .parent()
                 .ok_or("rak.toml has no parent directory")?
                 .to_path_buf();
+            if let Some(local) = pull::local_problem(&cfg, &rak_toml_dir, &target, refresh, force) {
+                return Ok(local);
+            }
             let client = LeetcodeClient::new(credentials::resolve().ok())?;
             let slug = if target == "today" {
                 client.fetch_daily_slug()?

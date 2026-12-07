@@ -61,10 +61,13 @@ pub fn parse_command(text: &str, selected: Option<&str>) -> Result<Parsed, Strin
         "quit" | "q" | "exit" => return Ok(Parsed::Quit),
         "next" => Route::Next,
         "pull" => match positional.first() {
-            None => Route::Pull { refresh: false },
+            None => Route::Pull {
+                refresh: flag("-r", "--refresh"),
+            },
             Some(t) => Route::PullSlug {
                 target: t.to_string(),
                 force: flag("-f", "--force"),
+                refresh: flag("-r", "--refresh"),
             },
         },
         "record" => Route::Record {
@@ -281,7 +284,7 @@ impl App {
         }
         match c {
             Confirm::Submit(id) => self.start_submit(&id),
-            Confirm::Rescaffold { slug, folder } => self.pull_target(slug, true, folder),
+            Confirm::Rescaffold { slug, folder } => self.pull_target(slug, true, false, folder),
             Confirm::DiscardRecording => self.discard_record(),
             Confirm::QuitRecording => {
                 self.discard_record();
