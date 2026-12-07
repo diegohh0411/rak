@@ -1,7 +1,7 @@
 //! A small mutable arena DOM, mirroring the subset of `golang.org/x/net/html`
 //! and `JohannesKaufmann/dom` that html-to-markdown relies on.
 
-use markup5ever_rcdom::{Handle, NodeData};
+use htmd::node::{Node as HtmdNode, NodeType};
 
 pub type Id = usize;
 
@@ -39,32 +39,40 @@ impl Dom {
             .expect("html parsing never fails on a string");
         let mut dom = Dom { nodes: Vec::new() };
         dom.new_node(Kind::Document, String::new());
-        dom.import_children(&tree, ROOT);
+        dom.import_children(&tree.root(), ROOT);
         dom
     }
 
-    fn import_children(&mut self, handle: &Handle, parent: Id) {
-        for child in handle.children.borrow().iter() {
-            let id = match &child.data {
-                NodeData::Element { name, attrs, .. } => {
-                    let id = self.new_node(Kind::Element, name.local.to_string());
-                    self.nodes[id].attrs = attrs
-                        .borrow()
+    fn import_children(&mut self, node: &HtmdNode, parent: Id) {
+        for child in node.children().iter() {
+            let id = match child.node_type() {
+                NodeType::Element => {
+                    let id = self.new_node(
+                        Kind::Element,
+                        child.tag_name().unwrap_or_default().to_string(),
+                    );
+                    self.nodes[id].attrs = child
+                        .attrs()
                         .iter()
-                        .map(|a| (a.name.local.to_string(), a.value.to_string()))
+                        .map(|(name, value)| (name.to_string(), value.to_string()))
                         .collect();
                     id
                 }
-                NodeData::Text { contents } => {
-                    self.new_node(Kind::Text, contents.borrow().to_string())
-                }
-                NodeData::Comment { contents } => {
-                    self.new_node(Kind::Comment, contents.to_string())
-                }
+                NodeType::Text => self.new_node(
+                    Kind::Text,
+                    child
+                        .text()
+                        .map(|text| text.to_string())
+                        .unwrap_or_default(),
+                ),
+                NodeType::Comment => self.new_node(
+                    Kind::Comment,
+                    child.comment().unwrap_or_default().to_string(),
+                ),
                 _ => continue,
             };
             self.append_child(parent, id);
-            self.import_children(child, id);
+            self.import_children(&child, id);
         }
     }
 
