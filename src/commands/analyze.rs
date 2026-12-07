@@ -49,7 +49,7 @@ pub fn run(id: String, provider: Option<String>, force: bool) -> Result<(), Stri
 
     let analyzer = analyzer::get(provider_name, &json_config)?;
 
-    out!("Analyzing {}...", id);
+    println!("Analyzing {}...", id);
     let ctx = AnalysisContext {
         question,
         solution,
@@ -59,7 +59,7 @@ pub fn run(id: String, provider: Option<String>, force: bool) -> Result<(), Stri
     let result = analyzer.analyze(&cfg.analyze.system_prompt, &ctx)?;
 
     fs::write(&analysis_path, &result).map_err(|e| format!("failed to write analysis.md: {e}"))?;
-    out!("✓ Saved {}", analysis_path.display());
+    println!("✓ Saved {}", analysis_path.display());
 
     let leetcode_dir = config_dir.join(&cfg.leetcode_dir);
     let history_path = config_dir.join("history.yaml");
@@ -188,7 +188,7 @@ fn rebuild_master(
 
     if history_dirty {
         history::save(history_path, &hist)?;
-        out!("✓ Updated metadata in {}", history_path.display());
+        println!("✓ Updated metadata in {}", history_path.display());
     }
 
     // Most recent first
@@ -212,7 +212,7 @@ fn rebuild_master(
     let master_path = master_dir.join("analyses-master.md");
     fs::write(&master_path, content)
         .map_err(|e| format!("failed to write analyses-master.md: {e}"))?;
-    out!("✓ Updated {}", master_path.display());
+    println!("✓ Updated {}", master_path.display());
 
     Ok(())
 }

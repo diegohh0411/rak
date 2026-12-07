@@ -1,21 +1,3 @@
-/// `eprintln!` unless the TUI has silenced output (see `quiet`).
-macro_rules! say {
-    ($($arg:tt)*) => {
-        if !$crate::quiet::is_quiet() {
-            eprintln!($($arg)*);
-        }
-    };
-}
-
-/// `println!` unless the TUI has silenced output (see `quiet`).
-macro_rules! out {
-    ($($arg:tt)*) => {
-        if !$crate::quiet::is_quiet() {
-            println!($($arg)*);
-        }
-    };
-}
-
 mod analyzer;
 mod commands;
 mod config;
@@ -24,13 +6,9 @@ mod history;
 mod judge;
 mod leetcode;
 mod leitner;
-mod quiet;
 mod recorder;
 mod scaffold;
 mod stt;
-mod tui;
-
-use std::io::{self, IsTerminal};
 
 use clap::{CommandFactory, Parser, Subcommand};
 use commands::{
@@ -46,9 +24,6 @@ use commands::{
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
-    /// Print plain text instead of opening the terminal UI
-    #[arg(long, global = true)]
-    plain: bool,
 }
 
 #[derive(Subcommand)]
@@ -126,7 +101,7 @@ enum Command {
     },
     /// Fetch a LeetCode problem and scaffold it locally
     Pull {
-        /// Problem ID (numeric), slug, or "today". Omit for interactive TUI.
+        /// Problem ID (numeric), slug, or "today". Omit for interactive selection.
         qid: Option<String>,
         /// Force-refresh the problem list cache
         #[arg(long, short)]
@@ -177,55 +152,6 @@ pub fn build_cli() -> clap::Command {
     Cli::command()
 }
 
-/// The TUI screen a command opens, when it has one.
-fn tui_route(cmd: &Command) -> Option<tui::Route> {
-    match cmd {
-        Command::Pull {
-            qid: None, refresh, ..
-        } => Some(tui::Route::Pull { refresh: *refresh }),
-        Command::Pull {
-            qid: Some(target),
-            force,
-            refresh,
-        } => Some(tui::Route::PullSlug {
-            target: target.clone(),
-            force: *force,
-            refresh: *refresh,
-        }),
-        Command::Record { id, force, resume } => Some(tui::Route::Record {
-            id: id.clone(),
-            force: *force,
-            resume: *resume,
-        }),
-        Command::Test {
-            id,
-            case,
-            timeout,
-            lang,
-            debug,
-            ..
-        } => Some(tui::Route::Test {
-            id: id.clone(),
-            case: *case,
-            timeout_ms: *timeout,
-            lang: lang.clone(),
-            debug: *debug,
-        }),
-        Command::Analyze {
-            id,
-            provider,
-            force,
-        } => Some(tui::Route::Analyze {
-            id: id.clone(),
-            provider: provider.clone(),
-            force: *force,
-        }),
-        Command::Push { id } => Some(tui::Route::Push { id: id.clone() }),
-        Command::Next { .. } => Some(tui::Route::Next),
-        _ => None,
-    }
-}
-
 fn main() {
     let _ = dotenvy::dotenv();
     stt::init_providers();
@@ -233,15 +159,9 @@ fn main() {
     judge::runtime::init_runtimes();
 
     let cli = Cli::parse();
-    let interactive = !cli.plain && io::stdout().is_terminal() && io::stdin().is_terminal();
-
     let result = match cli.command {
-        None if interactive => tui::run(tui::Route::Home),
         None => Cli::command().print_help().map_err(|e| e.to_string()),
-        Some(cmd) => match tui_route(&cmd).filter(|_| interactive) {
-            Some(route) => tui::run(route),
-            None => run_plain(cmd),
-        },
+        Some(cmd) => run_plain(cmd),
     };
 
     if let Err(e) = result {

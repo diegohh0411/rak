@@ -91,9 +91,8 @@ pub fn run(qid: Option<String>, refresh: bool, force: bool) -> Result<(), String
 /// What `scaffold_slug` did with the problem folder.
 pub enum Scaffolded {
     /// The folder was already there and `force` was off, so nothing changed.
-    Exists { id: String, folder: String },
+    Exists { folder: String },
     Created {
-        id: String,
         folder: String,
         overwrote: bool,
         /// Whether the problem was added to history.yaml.
@@ -122,10 +121,7 @@ pub(crate) fn local_problem(
     if folder.ends_with('.') {
         return None;
     }
-    Some(Scaffolded::Exists {
-        id: id.to_string(),
-        folder,
-    })
+    Some(Scaffolded::Exists { folder })
 }
 
 /// Fetch `slug` and write its folder, without printing anything.
@@ -146,7 +142,6 @@ pub fn scaffold_slug(
     let overwrote = problem_dir.is_dir();
     if overwrote && !force {
         return Ok(Scaffolded::Exists {
-            id,
             folder: folder_name,
         });
     }
@@ -171,7 +166,6 @@ pub fn scaffold_slug(
     }
 
     Ok(Scaffolded::Created {
-        id,
         folder: folder_name,
         overwrote,
         initialized,
@@ -188,12 +182,12 @@ pub fn load_or_refresh_cache(
             if !cache::is_stale(&cached, CACHE_MAX_AGE_DAYS) {
                 return Ok(cached.problems);
             }
-            say!("Problem list cache is stale (>7 days). Refreshing...");
+            eprintln!("Problem list cache is stale (>7 days). Refreshing...");
         } else {
-            say!("No problem list cache found. Fetching from LeetCode...");
+            eprintln!("No problem list cache found. Fetching from LeetCode...");
         }
     } else {
-        say!("Refreshing problem list cache...");
+        eprintln!("Refreshing problem list cache...");
     }
 
     let problems = client.fetch_all_problems()?;
@@ -202,7 +196,7 @@ pub fn load_or_refresh_cache(
         problems: problems.clone(),
     };
     cache::save(rak_toml_dir, &pc)?;
-    say!("Cached {} problems.", problems.len());
+    eprintln!("Cached {} problems.", problems.len());
     Ok(problems)
 }
 
@@ -247,7 +241,7 @@ mod tests {
 
         assert!(matches!(
             local_problem(&cfg, root, "3", false, false),
-            Some(Scaffolded::Exists { id, folder: found }) if id == "3" && found == folder
+            Some(Scaffolded::Exists { folder: found }) if found == folder
         ));
         assert_eq!(
             fs::read_to_string(solution).unwrap(),
