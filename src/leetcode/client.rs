@@ -214,7 +214,9 @@ impl LeetcodeClient {
             let resp = post(body)?;
             let list = resp
                 .pointer("/data/problemsetQuestionList")
-                .ok_or_else(|| "problem list response missing data.problemsetQuestionList".to_string())?;
+                .ok_or_else(|| {
+                    "problem list response missing data.problemsetQuestionList".to_string()
+                })?;
 
             let page: ProblemsetQuestionList = serde_json::from_value(list.clone())
                 .map_err(|e| format!("failed to parse problem list: {e}"))?;
