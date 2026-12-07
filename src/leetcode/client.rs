@@ -194,10 +194,20 @@ impl LeetcodeClient {
             .get(format!("{BASE_URL}/api/problems/all/"))
             .header("Referer", BASE_URL)
             .send()
-            .map_err(|e| format!("HTTP request failed: {e}"))?;
+            .map_err(|e| format!("LeetCode problem list request failed: {e}"))?;
 
-        if !resp.status().is_success() {
-            return Err(format!("LeetCode API returned HTTP {}", resp.status()));
+        let status = resp.status();
+        if status == reqwest::StatusCode::FORBIDDEN {
+            return Err(format!(
+                "LeetCode's problem list endpoint (/api/problems/all/) returned HTTP {status}. \
+                 This request does not send browser cookies. Try `rak pull <problem-slug>` \
+                 to fetch a problem without refreshing the list."
+            ));
+        }
+        if !status.is_success() {
+            return Err(format!(
+                "LeetCode's problem list endpoint returned HTTP {status}"
+            ));
         }
 
         let data: ApiResponse = resp

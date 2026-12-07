@@ -75,6 +75,7 @@ pub enum Route {
     PullSlug {
         target: String,
         force: bool,
+        refresh: bool,
     },
     Record {
         id: String,

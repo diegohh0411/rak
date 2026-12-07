@@ -104,9 +104,13 @@ impl App {
         match route {
             Route::Home => {}
             Route::Pull { refresh } => self.open_leet(refresh),
-            Route::PullSlug { target, force } => {
+            Route::PullSlug {
+                target,
+                force,
+                refresh,
+            } => {
                 let label = target.clone();
-                self.pull_target(target, force, label);
+                self.pull_target(target, force, refresh, label);
             }
             Route::Record { id, force, resume } => {
                 if let Some(id) = self.open_problem(&id, Tab::Record) {
@@ -315,9 +319,9 @@ impl App {
         }
     }
 
-    pub fn pull_target(&mut self, target: String, force: bool, label: String) {
+    pub fn pull_target(&mut self, target: String, force: bool, refresh: bool, label: String) {
         self.pulling.push(label.clone());
-        jobs::pull(self.tx.clone(), target, force, false, label);
+        jobs::pull(self.tx.clone(), target, force, refresh, label);
     }
 
     /// Enter on a LeetCode result: open the folder if it exists, else pull it.
@@ -332,7 +336,7 @@ impl App {
             self.tab = Tab::Question;
             self.focus = Focus::Main;
         } else {
-            self.pull_target(p.title_slug.clone(), false, p.frontend_id.clone());
+            self.pull_target(p.title_slug.clone(), false, false, p.frontend_id.clone());
         }
     }
 
