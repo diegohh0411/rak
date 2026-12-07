@@ -24,9 +24,6 @@ use commands::{
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
-    /// Retained for compatibility; commands always use their CLI output
-    #[arg(long, global = true)]
-    plain: bool,
 }
 
 #[derive(Subcommand)]
