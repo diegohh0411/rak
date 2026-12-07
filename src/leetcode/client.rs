@@ -341,9 +341,7 @@ impl LeetcodeClient {
             if attempt > 0 {
                 let delay = if attempt < 5 { 1000 } else { 2000 };
                 std::thread::sleep(std::time::Duration::from_millis(delay));
-                if !crate::quiet::is_quiet() {
-                    eprint!(".");
-                }
+                eprint!(".");
             }
 
             let resp = self.get_json(&url)?;

@@ -153,12 +153,12 @@ pub fn load_or_refresh_cache(
             if !cache::is_stale(&cached, CACHE_MAX_AGE_DAYS) {
                 return Ok(cached.problems);
             }
-            say!("Problem list cache is stale (>7 days). Refreshing...");
+            eprintln!("Problem list cache is stale (>7 days). Refreshing...");
         } else {
-            say!("No problem list cache found. Fetching from LeetCode...");
+            eprintln!("No problem list cache found. Fetching from LeetCode...");
         }
     } else {
-        say!("Refreshing problem list cache...");
+        eprintln!("Refreshing problem list cache...");
     }
 
     let problems = client.fetch_all_problems()?;
@@ -167,7 +167,7 @@ pub fn load_or_refresh_cache(
         problems: problems.clone(),
     };
     cache::save(rak_toml_dir, &pc)?;
-    say!("Cached {} problems.", problems.len());
+    eprintln!("Cached {} problems.", problems.len());
     Ok(problems)
 }
 

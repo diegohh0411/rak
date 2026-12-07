@@ -92,16 +92,16 @@ pub(crate) fn transcribe_attempt(
     }
 
     let provider = crate::stt::get(provider_name, &json_config)?;
-    say!("Transcribing...");
+    eprintln!("Transcribing...");
     let text = provider.transcribe(std::path::Path::new(audio_path))?;
     if text.is_empty() {
-        say!("Warning: transcript is empty, skipping");
+        eprintln!("Warning: transcript is empty, skipping");
         return Ok(false);
     }
 
     let md_name = format!("attempt-{attempt}.md");
     std::fs::write(problem_dir.join(&md_name), &text).map_err(|e| e.to_string())?;
-    say!("✓ Transcribed → {md_name}");
+    eprintln!("✓ Transcribed → {md_name}");
     Ok(true)
 }
 
