@@ -83,9 +83,8 @@ pub fn run(qid: Option<String>, refresh: bool, force: bool) -> Result<(), String
 /// What `scaffold_slug` did with the problem folder.
 pub enum Scaffolded {
     /// The folder was already there and `force` was off, so nothing changed.
-    Exists { id: String, folder: String },
+    Exists { folder: String },
     Created {
-        id: String,
         folder: String,
         overwrote: bool,
         /// Whether the problem was added to history.yaml.
@@ -111,7 +110,6 @@ pub fn scaffold_slug(
     let overwrote = problem_dir.is_dir();
     if overwrote && !force {
         return Ok(Scaffolded::Exists {
-            id,
             folder: folder_name,
         });
     }
@@ -136,7 +134,6 @@ pub fn scaffold_slug(
     }
 
     Ok(Scaffolded::Created {
-        id,
         folder: folder_name,
         overwrote,
         initialized,
